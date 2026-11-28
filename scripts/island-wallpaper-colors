@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+
+wallpaper="$1"
+
+if [[ -z "$wallpaper" || ! -f "$wallpaper" ]]; then
+    exit 1
+fi
+
+magick "$wallpaper" \
+    -resize 100x100 \
+    -colors 5 \
+    -format %c histogram:info:- |
+    sort -nr |
+    head -n 5 |
+    grep -oE '#[0-9A-Fa-f]{6}' |
+    tr '[:upper:]' '[:lower:]'

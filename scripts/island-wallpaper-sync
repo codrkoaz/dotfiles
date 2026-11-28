@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+
+while true; do
+    wallpaper=$(awww query | sed -n 's/.*image: //p' | head -n 1)
+
+    if [[ -n "$wallpaper" && -f "$wallpaper" ]]; then
+        printf '%s' "$wallpaper" > /tmp/island-wallpaper
+    fi
+
+    sleep 2
+done

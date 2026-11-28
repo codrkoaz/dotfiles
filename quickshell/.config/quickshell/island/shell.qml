@@ -7,6 +7,10 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import Quickshell.Widgets
 
+// ==========================================
+// MAIN PANEL WINDOW
+// ==========================================
+
 PanelWindow {
     id: panelWindow
 
@@ -27,6 +31,10 @@ PanelWindow {
         item: pill
     }
 
+    // ==========================================
+    // IPC HANDLER
+    // ==========================================
+
     IpcHandler {
         target: "island"
 
@@ -44,18 +52,28 @@ PanelWindow {
         }
     }
 
+    // ==========================================
+    // HYPRLAND FOCUS
+    // ==========================================
+
     HyprlandFocusGrab {
         id: focusGrab
         windows: [panelWindow]
         active: pill.launcherOpen
     }
 
+    // ==========================================
+    // SYSTEM CLOCK
+    // ==========================================
+
     SystemClock {
         id: clock
         precision: SystemClock.Minutes
     }
 
-    // LOAD ALL WALLPAPER FILES
+    // ==========================================
+    // WALLPAPER FILE LOADER
+    // ==========================================
 
     Process {
         id: wallpaperListProcess
@@ -71,12 +89,16 @@ PanelWindow {
             const output = wallpaperListOutput.text.trim()
 
             if (output.length > 0) {
-                pill.wallpaperFiles = output.split("\n").filter(path => path.length > 0)
+                pill.wallpaperFiles = output.split("\n").filter(
+                    path => path.length > 0
+                )
             }
         }
     }
 
-    // READ THE CURRENT WALLPAPER
+    // ==========================================
+    // CURRENT WALLPAPER READER
+    // ==========================================
 
     Process {
         id: wallpaperReader
@@ -97,6 +119,10 @@ PanelWindow {
         }
     }
 
+    // ==========================================
+    // WALLPAPER PREVIEW SYNC
+    // ==========================================
+
     Timer {
         interval: 2000
         running: true
@@ -109,7 +135,9 @@ PanelWindow {
         }
     }
 
-    // APPLY SELECTED WALLPAPER
+    // ==========================================
+    // WALLPAPER SELECTION PROCESS
+    // ==========================================
 
     Process {
         id: wallpaperSetter
@@ -118,6 +146,10 @@ PanelWindow {
         running: false
     }
 
+    // ==========================================
+    // MAIN ISLAND PILL
+    // ==========================================
+
     Rectangle {
         id: pill
 
@@ -125,6 +157,7 @@ PanelWindow {
         property bool expanded: hover.hovered || launcherOpen
 
         property var wallpaperFiles: []
+
         property string currentWallpaper:
             "/home/koaz/Pictures/Wallpapers/bluejapan.jpg"
 
@@ -134,7 +167,6 @@ PanelWindow {
                 path
             ]
 
-            currentWallpaper = path
             wallpaperSetter.running = true
         }
 
@@ -142,11 +174,15 @@ PanelWindow {
         anchors.top: parent.top
 
         width: expanded ? 520 : 90
-        height: launcherOpen ? 350 : hover.hovered ? 270 : 30
+        height: launcherOpen ? 350 : hover.hovered ? 280 : 30
 
         radius: expanded ? 28 : height / 2
         color: "#111111"
         clip: true
+
+        // ==========================================
+        // ISLAND ANIMATIONS
+        // ==========================================
 
         Behavior on width {
             NumberAnimation {
@@ -169,15 +205,19 @@ PanelWindow {
             }
         }
 
+        // ==========================================
+        // HOVER DETECTION
+        // ==========================================
+
         HoverHandler {
             id: hover
         }
 
-        // SMALL CLOCK
+        // ==========================================
+        // COLLAPSED CLOCK
+        // ==========================================
 
         Text {
-            id: timeText
-
             anchors.centerIn: parent
 
             text: Qt.formatDateTime(clock.date, "hh:mm")
@@ -194,7 +234,9 @@ PanelWindow {
             }
         }
 
-        // WALLPAPER AND CALENDAR DASHBOARD
+        // ==========================================
+        // DASHBOARD
+        // ==========================================
 
         Column {
             id: dashboard
@@ -212,17 +254,21 @@ PanelWindow {
                 }
             }
 
-            // TOP ROW: WALLPAPER PREVIEW AND CALENDAR
+            // ==========================================
+            // WALLPAPER PREVIEW AND WEEKLY CALENDAR
+            // ==========================================
 
             Row {
                 width: parent.width
                 height: 122
                 spacing: 14
 
+                // ==========================================
                 // CURRENT WALLPAPER PREVIEW
+                // ==========================================
 
                 Rectangle {
-                    id: wallpaperCard
+                    id: wallpaperPreview
 
                     width: 210
                     height: 122
@@ -239,12 +285,6 @@ PanelWindow {
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         cache: false
-
-                        onStatusChanged: {
-                            if (status === Image.Error) {
-                                console.log("Wallpaper preview failed to load")
-                            }
-                        }
                     }
 
                     Rectangle {
@@ -256,7 +296,9 @@ PanelWindow {
                     }
                 }
 
+                // ==========================================
                 // WEEKLY CALENDAR
+                // ==========================================
 
                 Item {
                     id: calendarArea
@@ -279,7 +321,8 @@ PanelWindow {
 
                                 property var dayDate: {
                                     const now = clock.date
-                                    const mondayOffset = (now.getDay() + 6) % 7
+                                    const mondayOffset =
+                                        (now.getDay() + 6) % 7
 
                                     return new Date(
                                         now.getFullYear(),
@@ -316,7 +359,9 @@ PanelWindow {
                                     Text {
                                         anchors.horizontalCenter: parent.horizontalCenter
 
-                                        text: Qt.formatDateTime(dayDate, "ddd").toUpperCase()
+                                        text: Qt.formatDateTime(
+                                            dayDate, "ddd"
+                                        ).toUpperCase()
 
                                         color: isToday ? "white" : "#aaaaaa"
                                         font.pixelSize: 9
@@ -336,7 +381,10 @@ PanelWindow {
                                             anchors.centerIn: parent
 
                                             text: Qt.formatDateTime(dayDate, "d")
-                                            color: isToday ? "#111111" : "#dddddd"
+
+                                            color: isToday
+                                                ? "#111111"
+                                                : "#dddddd"
 
                                             font.pixelSize: 12
                                             font.bold: true
@@ -349,7 +397,9 @@ PanelWindow {
                 }
             }
 
-            // WALLPAPER GALLERY LABEL
+            // ==========================================
+            // WALLPAPER GALLERY TITLE
+            // ==========================================
 
             Text {
                 text: "WALLPAPERS"
@@ -359,72 +409,166 @@ PanelWindow {
                 font.letterSpacing: 1.5
             }
 
-            // CLICKABLE WALLPAPER THUMBNAILS
+            // ==========================================
+            // WALLPAPER GALLERY
+            // ==========================================
 
             ListView {
                 id: wallpaperGallery
 
                 width: parent.width
-                height: 80
+                height: 88
 
                 orientation: ListView.Horizontal
-                spacing: 6
+                spacing: 5
                 clip: true
 
                 model: pill.wallpaperFiles
 
+                // ==========================================
+                // WALLPAPER CARD
+                // ==========================================
+
                 delegate: Item {
+                    id: wallpaperDelegate
+
                     required property string modelData
 
+                    property var paletteColors: []
+
                     width: 64
-                    height: 78
+                    height: 88
 
-                    Rectangle {
-                        id: thumbnail
+                    // ==========================================
+                    // WALLPAPER COLOR EXTRACTION
+                    // ==========================================
 
-                        width: 64
-                        height: 58
+                    Process {
+                        id: paletteProcess
 
-                        radius: 9
-                        clip: true
-                        color: "#252525"
+                        command: [
+                            "/home/koaz/.local/bin/island-wallpaper-colors",
+                            wallpaperDelegate.modelData
+                        ]
 
-                        border.width: pill.currentWallpaper === modelData ? 2 : 1
-                        border.color: pill.currentWallpaper === modelData
-                            ? "white"
-                            : "#444444"
+                        running: true
 
-                        Image {
-                            anchors.fill: parent
-
-                            source: "file://" + modelData
-
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            cache: true
+                        stdout: StdioCollector {
+                            id: paletteOutput
                         }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
+                        onExited: {
+                            const output = paletteOutput.text.trim()
 
-                            onClicked: {
-                                pill.selectWallpaper(modelData)
+                            if (output.length > 0) {
+                                wallpaperDelegate.paletteColors =
+                                    output.split("\n").filter(
+                                        color => /^#[0-9a-fA-F]{6}$/.test(color)
+                                    )
                             }
                         }
                     }
 
+                    // ==========================================
+                    // ROUNDED WALLPAPER THUMBNAIL
+                    // ==========================================
+
+ // ==========================================
+// ROUNDED WALLPAPER THUMBNAIL
+// ==========================================
+
+Rectangle {
+    id: thumbnail
+
+    width: 64
+    height: 58
+
+    radius: 14
+    clip: true
+
+    color: "transparent"
+    border.width: 0
+
+    Image {
+        anchors.fill: parent
+
+        source: "file://" + modelData
+
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        cache: true
+        smooth: true
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+
+        onClicked: {
+            pill.selectWallpaper(modelData)
+        }
+    }
+}
+
+                    // ==========================================
+                    // WALLPAPER COLOR PALETTE SWATCHES
+                    // ==========================================
+
+                    Row {
+                        anchors.top: thumbnail.bottom
+                        anchors.topMargin: 5
+
+                        width: 64
+                        height: 8
+                        spacing: 2
+
+                        Repeater {
+                            model: wallpaperDelegate.paletteColors
+
+                            delegate: Rectangle {
+                                required property string modelData
+
+                                width: 10
+                                height: 8
+
+                                radius: 3
+                                color: modelData
+                            }
+                        }
+                    }
+
+                    // ==========================================
+                    // WALLPAPER NAME
+                    // ==========================================
+
                     Text {
                         anchors.top: thumbnail.bottom
-                        anchors.topMargin: 4
+                        anchors.topMargin: 17
+
                         width: 64
 
-                        text: modelData.substring(
-                            modelData.lastIndexOf("/") + 1
-                        ).replace(/\.[^.]+$/, "")
+                        text: {
+                            const filename = modelData.substring(
+                                modelData.lastIndexOf("/") + 1
+                            )
 
-                        color: "#aaaaaa"
+                            const names = {
+                                "bluejapan.jpg": "Blue Japan",
+                                "illiya-vjestica-W5FdAcHp7l8-unsplash.jpg": "Illyia",
+                                "japanrose.jpg": "Japan Rose",
+                                "joey-huang-QocSP_L-O4M-unsplash.jpg": "Joey Huang",
+                                "kevin-mueller-f3MIpowlx48-unsplash.jpg": "Kevin Mueller",
+                                "moutainjap.jpg": "Mountain Japan",
+                                "orangetree.jpg": "Orange Tree"
+                            }
+
+                            return names[filename] || filename
+                        }
+
+                        color: "#dddddd"
                         font.pixelSize: 8
+                        font.bold: true
+
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                     }
@@ -432,7 +576,9 @@ PanelWindow {
             }
         }
 
+        // ==========================================
         // APPLICATION SEARCH
+        // ==========================================
 
         TextField {
             id: searchField
@@ -498,7 +644,9 @@ PanelWindow {
             }
         }
 
+        // ==========================================
         // APPLICATION LIST
+        // ==========================================
 
         ListView {
             id: appList
@@ -525,6 +673,10 @@ PanelWindow {
                     }).slice(0, 8)
                 }
             }
+
+            // ==========================================
+            // APPLICATION DELEGATE
+            // ==========================================
 
             delegate: Rectangle {
                 required property var modelData

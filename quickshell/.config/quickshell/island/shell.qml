@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import Quickshell
@@ -14,7 +13,7 @@ import Quickshell.Widgets
 PanelWindow {
     id: panelWindow
 
-    WlrLayershell.keyboardFocus: pill.launcherOpen
+    WlrLayershell.keyboardFocus: (pill.launcherOpen || pill.pickerOpen)
         ? WlrKeyboardFocus.Exclusive
         : WlrKeyboardFocus.None
 
@@ -39,6 +38,7 @@ PanelWindow {
         target: "island"
 
         function openLauncher(): void {
+            pill.pickerMode = ""
             pill.launcherOpen = true
 
             Qt.callLater(() => {
@@ -50,6 +50,12 @@ PanelWindow {
             pill.launcherOpen = false
             searchField.text = ""
         }
+
+        function openWallpapers(): void { pill.openPicker("wallpapers") }
+        function openThemes(): void { pill.openPicker("themes") }
+        function toggleWallpapers(): void { pill.togglePicker("wallpapers") }
+        function toggleThemes(): void { pill.togglePicker("themes") }
+        function closePicker(): void { pill.closePicker() }
     }
 
     // ==========================================
@@ -59,7 +65,7 @@ PanelWindow {
     HyprlandFocusGrab {
         id: focusGrab
         windows: [panelWindow]
-        active: pill.launcherOpen
+        active: pill.launcherOpen || pill.pickerOpen
     }
 
     // ==========================================
@@ -154,9 +160,17 @@ PanelWindow {
         id: pill
 
         property bool launcherOpen: false
-        property bool expanded: hover.hovered || launcherOpen
+
+        // "" (closed), "wallpapers" or "themes"
+        property string pickerMode: ""
+        property bool pickerOpen: pickerMode !== ""
+
+        property bool expanded: hover.hovered || launcherOpen || pickerOpen
 
         property var wallpaperFiles: []
+
+        // wallpaper path -> list of palette colors (filled by the gallery)
+        property var palettes: ({})
 
         property string currentWallpaper:
             "/home/koaz/Pictures/Wallpapers/bluejapan.jpg"
@@ -170,11 +184,55 @@ PanelWindow {
             wallpaperSetter.running = true
         }
 
+        function openPicker(mode) {
+            launcherOpen = false
+            searchField.text = ""
+            pickerMode = mode
+
+            const i = wallpaperFiles.indexOf(currentWallpaper)
+            picker.currentIndex = i >= 0 ? i : 0
+
+            Qt.callLater(() => {
+                picker.forceActiveFocus()
+            })
+        }
+
+        function closePicker() {
+            pickerMode = ""
+        }
+
+        function togglePicker(mode) {
+            if (pickerMode === mode) {
+                closePicker()
+            } else {
+                openPicker(mode)
+            }
+        }
+
+        function displayName(path) {
+            const filename = path.substring(path.lastIndexOf("/") + 1)
+
+            const names = {
+                "bluejapan.jpg": "Blue Japan",
+                "illiya-vjestica-W5FdAcHp7l8-unsplash.jpg": "Illyia",
+                "japanrose.jpg": "Japan Rose",
+                "joey-huang-QocSP_L-O4M-unsplash.jpg": "Joey Huang",
+                "kevin-mueller-f3MIpowlx48-unsplash.jpg": "Kevin Mueller",
+                "moutainjap.jpg": "Mountain Japan",
+                "orangetree.jpg": "Orange Tree"
+            }
+
+            return names[filename] || filename
+        }
+
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
 
         width: expanded ? 520 : 90
-        height: launcherOpen ? 350 : hover.hovered ? 280 : 30
+        height: launcherOpen ? 350
+            : pickerOpen ? 190
+            : hover.hovered ? 280
+            : 30
 
         radius: expanded ? 28 : height / 2
         color: "#111111"
@@ -245,7 +303,7 @@ PanelWindow {
             anchors.margins: 14
             spacing: 12
 
-            visible: hover.hovered && !pill.launcherOpen
+            visible: hover.hovered && !pill.launcherOpen && !pill.pickerOpen
             opacity: visible ? 1 : 0
 
             Behavior on opacity {
@@ -465,6 +523,12 @@ PanelWindow {
                                     output.split("\n").filter(
                                         color => /^#[0-9a-fA-F]{6}$/.test(color)
                                     )
+
+                                // share the palette with the theme picker
+                                const p = Object.assign({}, pill.palettes)
+                                p[wallpaperDelegate.modelData] =
+                                    wallpaperDelegate.paletteColors
+                                pill.palettes = p
                             }
                         }
                     }
@@ -473,42 +537,39 @@ PanelWindow {
                     // ROUNDED WALLPAPER THUMBNAIL
                     // ==========================================
 
- // ==========================================
-// ROUNDED WALLPAPER THUMBNAIL
-// ==========================================
+                    Rectangle {
+                        id: thumbnail
 
-Rectangle {
-    id: thumbnail
+                        width: 64
+                        height: 58
 
-    width: 64
-    height: 58
+                        radius: 14
+                        clip: true
 
-    radius: 14
-    clip: true
+                        color: "transparent"
+                        border.width: 0
 
-    color: "transparent"
-    border.width: 0
+                        Image {
+                            anchors.fill: parent
 
-    Image {
-        anchors.fill: parent
+                            source: "file://" + modelData
 
-        source: "file://" + modelData
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            cache: true
+                            smooth: true
+                            sourceSize.width: 160
+                        }
 
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        cache: true
-        smooth: true
-    }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
 
-    MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-
-        onClicked: {
-            pill.selectWallpaper(modelData)
-        }
-    }
-}
+                            onClicked: {
+                                pill.selectWallpaper(modelData)
+                            }
+                        }
+                    }
 
                     // ==========================================
                     // WALLPAPER COLOR PALETTE SWATCHES
@@ -547,23 +608,7 @@ Rectangle {
 
                         width: 64
 
-                        text: {
-                            const filename = modelData.substring(
-                                modelData.lastIndexOf("/") + 1
-                            )
-
-                            const names = {
-                                "bluejapan.jpg": "Blue Japan",
-                                "illiya-vjestica-W5FdAcHp7l8-unsplash.jpg": "Illyia",
-                                "japanrose.jpg": "Japan Rose",
-                                "joey-huang-QocSP_L-O4M-unsplash.jpg": "Joey Huang",
-                                "kevin-mueller-f3MIpowlx48-unsplash.jpg": "Kevin Mueller",
-                                "moutainjap.jpg": "Mountain Japan",
-                                "orangetree.jpg": "Orange Tree"
-                            }
-
-                            return names[filename] || filename
-                        }
+                        text: pill.displayName(modelData)
 
                         color: "#dddddd"
                         font.pixelSize: 8
@@ -571,6 +616,184 @@ Rectangle {
 
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
+                    }
+                }
+            }
+        }
+
+        // ==========================================
+        // PICKER (Alt+W wallpapers / Alt+T themes)
+        // ==========================================
+
+        Item {
+            id: pickerView
+
+            anchors.fill: parent
+            anchors.margins: 14
+
+            opacity: pill.pickerOpen ? 1 : 0
+            visible: opacity > 0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 200
+                }
+            }
+
+            Text {
+                id: pickerTitle
+
+                text: pill.pickerMode === "themes" ? "THEMES" : "WALLPAPERS"
+                color: "#888888"
+                font.pixelSize: 9
+                font.bold: true
+                font.letterSpacing: 1.5
+            }
+
+            Text {
+                anchors.right: parent.right
+
+                text: "\u2190 \u2192 browse    Enter apply    Esc close"
+                color: "#666666"
+                font.pixelSize: 9
+            }
+
+            ListView {
+                id: picker
+
+                anchors.top: pickerTitle.bottom
+                anchors.topMargin: 12
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 130
+
+                orientation: ListView.Horizontal
+                spacing: 10
+                clip: true
+
+                model: pill.wallpaperFiles
+
+                // keep the selected card centered
+                highlightRangeMode: ListView.StrictlyEnforceRange
+                preferredHighlightBegin: (width - 140) / 2
+                preferredHighlightEnd: (width + 140) / 2
+                highlightMoveDuration: 180
+
+                focus: pill.pickerOpen
+
+                function applyCurrent() {
+                    if (count > 0 && currentIndex >= 0) {
+                        pill.selectWallpaper(pill.wallpaperFiles[currentIndex])
+                    }
+                }
+
+                Keys.onLeftPressed: decrementCurrentIndex()
+                Keys.onRightPressed: incrementCurrentIndex()
+                Keys.onReturnPressed: applyCurrent()
+                Keys.onEnterPressed: applyCurrent()
+                Keys.onEscapePressed: pill.closePicker()
+
+                delegate: Item {
+                    id: card
+
+                    required property string modelData
+                    required property int index
+
+                    readonly property bool isCurrent: ListView.isCurrentItem
+                    readonly property var swatches: pill.palettes[modelData] || []
+
+                    width: 140
+                    height: 130
+
+                    Rectangle {
+                        anchors.fill: parent
+
+                        radius: 16
+                        color: "#1b1b1b"
+                        clip: true
+
+                        border.width: card.isCurrent ? 2 : 1
+                        border.color: card.isCurrent ? "#ffffff" : "#2c2c2c"
+
+                        opacity: card.isCurrent ? 1 : 0.6
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 150
+                            }
+                        }
+
+                        // wallpaper view: the image itself
+                        Image {
+                            visible: pill.pickerMode === "wallpapers"
+
+                            anchors.fill: parent
+                            anchors.margins: 2
+
+                            source: "file://" + card.modelData
+
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            cache: true
+                            sourceSize.width: 280
+                        }
+
+                        // theme view: the generated palette
+                        Row {
+                            visible: pill.pickerMode === "themes"
+
+                            anchors.centerIn: parent
+                            anchors.verticalCenterOffset: -12
+                            spacing: 5
+
+                            Repeater {
+                                model: card.swatches
+
+                                delegate: Rectangle {
+                                    required property string modelData
+
+                                    width: 14
+                                    height: 14
+                                    radius: 7
+                                    color: modelData
+                                }
+                            }
+                        }
+
+                        // name strip
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            height: 24
+
+                            color: pill.pickerMode === "wallpapers"
+                                ? "#aa000000"
+                                : "transparent"
+
+                            Text {
+                                anchors.centerIn: parent
+                                width: parent.width - 12
+
+                                text: pill.displayName(card.modelData)
+                                color: "white"
+                                font.pixelSize: 10
+                                font.bold: true
+
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+
+                        onClicked: {
+                            picker.currentIndex = card.index
+                            pill.selectWallpaper(card.modelData)
+                        }
                     }
                 }
             }

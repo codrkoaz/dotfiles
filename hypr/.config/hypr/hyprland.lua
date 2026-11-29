@@ -378,3 +378,9 @@ hl.window_rule({
   move  = "20 monitor_h-120",
   float = true,
 })
+
+-- Island hotkeys
+hl.bind("ALT + W", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleWallpapers"))
+hl.bind("ALT + T", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleThemes"))
+hl.bind("SUPER + W", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleWallpapers"))
+hl.bind("SUPER + T", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleThemes"))

@@ -114,6 +114,41 @@ PanelWindow {
                     path => path.length > 0
                 )
             }
+
+            pill.paletteIndex = 0
+            pill.palettes = ({})
+            pill.loadNextPalette()
+        }
+    }
+
+    // ==========================================
+    // WALLPAPER PALETTE LOADER
+    // ==========================================
+
+    Process {
+        id: paletteReader
+
+        command: ["/home/koaz/.local/bin/island-wallpaper-colors", ""]
+        running: false
+
+        stdout: StdioCollector {
+            id: paletteOutput
+        }
+
+        onExited: {
+            const path = pill.wallpaperFiles[pill.paletteIndex]
+            const colors = paletteOutput.text.trim().split("\n").filter(
+                color => color.length > 0
+            )
+
+            if (path && colors.length > 0) {
+                const updated = Object.assign({}, pill.palettes)
+                updated[path] = colors
+                pill.palettes = updated
+            }
+
+            pill.paletteIndex++
+            pill.loadNextPalette()
         }
     }
 
@@ -173,7 +208,6 @@ PanelWindow {
 
     Rectangle {
         id: pill
-
         // --------------------------------------
         // ISLAND STATE
         // --------------------------------------
@@ -187,6 +221,37 @@ PanelWindow {
 
         property var wallpaperFiles: []
         property var palettes: ({})
+        // ACTIVE THEME BACKGROUND
+readonly property string activeThemeColor: {
+    const colors = palettes[currentWallpaper] || []
+
+    if (colors.length === 0)
+        return "#111111"
+
+    let darkestColor = colors[0]
+    let lowestBrightness = Infinity
+
+    for (let i = 0; i < colors.length; i++) {
+        const hex = colors[i].replace("#", "")
+
+        if (hex.length !== 6)
+            continue
+
+        const r = parseInt(hex.substring(0, 2), 16)
+        const g = parseInt(hex.substring(2, 4), 16)
+        const b = parseInt(hex.substring(4, 6), 16)
+
+        const brightness = (0.2126 * r) + (0.7152 * g) + (0.0722 * b)
+
+        if (brightness < lowestBrightness) {
+            lowestBrightness = brightness
+            darkestColor = colors[i]
+        }
+    }
+
+    return darkestColor
+}
+        property int paletteIndex: 0
 
         property string currentWallpaper:
             "/home/koaz/Pictures/Wallpapers/bluejapan.jpg"
@@ -363,6 +428,21 @@ PanelWindow {
         // WALLPAPER FUNCTIONS
         // ======================================
 
+        function loadNextPalette() {
+            if (paletteReader.running)
+                return
+
+            if (paletteIndex >= wallpaperFiles.length)
+                return
+
+            paletteReader.command = [
+                "/home/koaz/.local/bin/island-wallpaper-colors",
+                wallpaperFiles[paletteIndex]
+            ]
+
+            paletteReader.running = true
+        }
+
         function selectWallpaper(path) {
             wallpaperSetter.command = [
                 "/home/koaz/.local/bin/island-wallpaper-set",
@@ -382,6 +462,7 @@ PanelWindow {
 
             Qt.callLater(() => {
                 picker.forceActiveFocus()
+                picker.scrollToCurrent()
             })
         }
 
@@ -394,6 +475,7 @@ PanelWindow {
                 closePicker()
             } else {
                 openPicker(mode)
+themeSearchField.text = ""
             }
         }
 
@@ -420,15 +502,14 @@ PanelWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
 
-        width: launcherOpen ? 380 : expanded ? 520 : 90
-
+        width: launcherOpen ? 380 : pickerOpen ? 540 : expanded ? 520 : 90
         height: launcherOpen ? 300
-            : pickerOpen ? 190
+            : pickerOpen ? 150
             : hover.hovered ? 280
             : 30
 
         radius: expanded ? 28 : height / 2
-        color: "#111111"
+        color: pill.activeThemeColor
         clip: true
 
         // ======================================
@@ -738,15 +819,20 @@ PanelWindow {
             }
         }
 
-        // ======================================
-        // PICKER: WALLPAPERS AND THEMES
-        // ======================================
+              // ==========================================
+        // PICKER (Alt+W wallpapers / Alt+T themes)
+        // ==========================================
 
         Item {
             id: pickerView
 
             anchors.fill: parent
             anchors.margins: 14
+
+            readonly property string selectedPath:
+    picker.currentIndex >= 0 && picker.currentIndex < picker.count
+        ? picker.currentItem.modelData
+        : ""
 
             opacity: pill.pickerOpen ? 1 : 0
             visible: opacity > 0
@@ -757,56 +843,103 @@ PanelWindow {
                 }
             }
 
-            // ----------------------------------
-            // PICKER TITLE
-            // ----------------------------------
+            // ---- header ----
+         // THEME SEARCH
+TextField {
+    id: themeSearchField
 
-            Text {
-                id: pickerTitle
+    visible: pill.pickerMode === "themes"
 
-                text: pill.pickerMode === "themes"
-                    ? "THEMES"
-                    : "WALLPAPERS"
+    anchors.top: pickerTitle.bottom
+    anchors.topMargin: 10
+    anchors.left: parent.left
+    anchors.right: parent.right
 
-                color: "#888888"
-                font.pixelSize: 9
-                font.bold: true
-                font.letterSpacing: 1.5
-            }
+    height: 28
 
-            // ----------------------------------
-            // WALLPAPER / THEME LIST
-            // ----------------------------------
+    placeholderText: "Search themes..."
+    placeholderTextColor: "#777777"
 
+    color: "white"
+    font.pixelSize: 11
+    selectByMouse: true
+
+    background: Rectangle {
+        radius: 8
+        color: "transparent"
+        border.width: 0
+
+    }
+
+    onTextChanged: {
+        picker.currentIndex = 0
+        picker.contentX = 0
+    }
+}
+Text {
+    anchors.right: parent.right
+    anchors.verticalCenter: pickerTitle.verticalCenter
+
+      text: (picker.currentIndex + 1) + "/" + picker.count
+    color: "#8a8a8a"
+    font.pixelSize: 10
+}
+
+            // ---- thumbnails ----
             ListView {
                 id: picker
 
-                anchors.top: pickerTitle.bottom
-                anchors.topMargin: 12
+                property int cellWidth: 102
+
+              anchors.top: pill.pickerMode === "themes"
+    ? themeSearchField.bottom
+    : pickerTitle.bottom
+
+anchors.topMargin: pill.pickerMode === "themes" ? 8 : 12
                 anchors.left: parent.left
                 anchors.right: parent.right
-
-                height: 130
+                height: 70
 
                 orientation: ListView.Horizontal
-                spacing: 10
+                spacing: 0
                 clip: true
+                interactive: false
 
-                model: pill.wallpaperFiles
-
-                highlightRangeMode: ListView.StrictlyEnforceRange
-                preferredHighlightBegin: (width - 140) / 2
-                preferredHighlightEnd: (width + 140) / 2
-                highlightMoveDuration: 180
-
+                model: pill.pickerMode === "themes"
+    ? pill.wallpaperFiles.filter(path =>
+        pill.displayName(path).toLowerCase().includes(
+            themeSearchField.text.trim().toLowerCase()
+        )
+    )
+    : pill.wallpaperFiles
                 focus: pill.pickerOpen
 
                 function applyCurrent() {
                     if (count > 0 && currentIndex >= 0) {
-                        pill.selectWallpaper(
-                            pill.wallpaperFiles[currentIndex]
-                        )
+                        pill.selectWallpaper(pill.wallpaperFiles[currentIndex])
                     }
+                }
+
+                // keep the selection centered, but never scroll past the ends
+                function scrollToCurrent() {
+                    const target = Math.max(0, Math.min(
+                        currentIndex * cellWidth - (width - cellWidth) / 2,
+                        contentWidth - width
+                    ))
+
+                    scrollAnim.to = target
+                    scrollAnim.restart()
+                }
+
+                onCurrentIndexChanged: scrollToCurrent()
+
+                NumberAnimation {
+                    id: scrollAnim
+
+                    target: picker
+                    property: "contentX"
+                    duration: 180
+                    easing.type: Easing.OutCubic
                 }
 
                 Keys.onLeftPressed: decrementCurrentIndex()
@@ -815,9 +948,15 @@ PanelWindow {
                 Keys.onEnterPressed: applyCurrent()
                 Keys.onEscapePressed: pill.closePicker()
 
-                // ==================================
-                // PICKER CARD
-                // ==================================
+                WheelHandler {
+                    onWheel: event => {
+                        if (event.angleDelta.y < 0 || event.angleDelta.x < 0) {
+                            picker.incrementCurrentIndex()
+                        } else {
+                            picker.decrementCurrentIndex()
+                        }
+                    }
+                }
 
                 delegate: Item {
                     id: card
@@ -828,59 +967,37 @@ PanelWindow {
                     readonly property bool isCurrent: ListView.isCurrentItem
                     readonly property var swatches: pill.palettes[modelData] || []
 
-                    width: 140
-                    height: 130
+                    width: picker.cellWidth
+                    height: picker.height
 
-                    // ----------------------------------
-                    // COLOR EXTRACTION
-                    // ----------------------------------
+                    ClippingRectangle {
+                        anchors.centerIn: parent
 
-                    Process {
-                        id: paletteProcess
+                        width: card.isCurrent ? 100 : 82
+                        height: card.isCurrent
+                          ? (pill.pickerMode === "themes" ? 68 : 61)
+                          : (pill.pickerMode === "themes" ? 58 : 50)
+                        radius: card.isCurrent ? 12 : 9
 
-                        command: [
-                            "/home/koaz/.local/bin/island-wallpaper-colors",
-                            card.modelData
-                        ]
+                        color: "#1b1b1b"
+                        border.width: card.isCurrent ? 2 : 0
+                        border.color: "#8ad7e8"
 
-                        running: pill.pickerMode === "themes"
+                        opacity: card.isCurrent ? 1 : 0.75
 
-                        stdout: StdioCollector {
-                            id: paletteOutput
-                        }
-
-                        onExited: {
-                            const output = paletteOutput.text.trim()
-
-                            if (output.length > 0) {
-                                const colors = output.split("\n").filter(
-                                    color => /^#[0-9a-fA-F]{6}$/.test(color)
-                                )
-
-                                const updated = Object.assign({}, pill.palettes)
-                                updated[card.modelData] = colors
-                                pill.palettes = updated
+                        Behavior on width {
+                            NumberAnimation {
+                                duration: 150
+                                easing.type: Easing.OutCubic
                             }
                         }
-                    }
 
-                    // ----------------------------------
-                    // CARD BACKGROUND
-                    // ----------------------------------
-
-                    Rectangle {
-                        anchors.fill: parent
-
-                        radius: 10
-                        color: "#1b1b1b"
-                        clip: true
-
-                        border.width: card.isCurrent ? 2 : 1
-                        border.color: card.isCurrent
-                            ? "#ffffff"
-                            : "#2c2c2c"
-
-                        opacity: card.isCurrent ? 1 : 0.6
+                        Behavior on height {
+                            NumberAnimation {
+                                duration: 150
+                                easing.type: Easing.OutCubic
+                            }
+                        }
 
                         Behavior on opacity {
                             NumberAnimation {
@@ -888,87 +1005,59 @@ PanelWindow {
                             }
                         }
 
-                        // ----------------------------------
-                        // WALLPAPER IMAGE
-                        // ----------------------------------
-
+                        // wallpaper view: the image
                         Image {
                             visible: pill.pickerMode === "wallpapers"
-
                             anchors.fill: parent
-                            anchors.margins: 2
 
                             source: "file://" + card.modelData
 
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: true
-                            sourceSize.width: 280
+                            sourceSize.width: 240
                         }
 
-                        // ----------------------------------
-                        // THEME PALETTE
-                        // ----------------------------------
+                        
+                        // THEME COLOR SWATCHES
+Column {
+    visible: pill.pickerMode === "themes"
+    anchors.centerIn: parent
+    spacing: 8
 
-                        Row {
-                            visible: pill.pickerMode === "themes"
+    Row {
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: 4
 
-                            anchors.centerIn: parent
-                            anchors.verticalCenterOffset: -12
-                            spacing: 5
+        Repeater {
+            model: card.swatches
 
-                            Repeater {
-                                model: card.swatches
+            delegate: Rectangle {
+                required property string modelData
 
-                                delegate: Rectangle {
-                                    required property string modelData
+                width: 10
+                height: 10
+                radius: 5
+                color: modelData
+            }
+        }
+    }
 
-                                    width: 14
-                                    height: 14
-                                    radius: 7
-                                    color: modelData
-                                }
-                            }
-                        }
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: 95
 
-                        // ----------------------------------
-                        // NAME STRIP
-                        // ----------------------------------
-
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-
-                            height: 24
-
-                            color: pill.pickerMode === "wallpapers"
-                                ? "#aa000000"
-                                : "transparent"
-
-                            Text {
-                                anchors.centerIn: parent
-
-                                width: parent.width - 12
-
-                                text: pill.displayName(card.modelData)
-                                color: "white"
-                                font.pixelSize: 10
-                                font.bold: true
-
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                            }
-                        }
+        text: pill.displayName(card.modelData)
+        color: "white"
+        font.pixelSize: 9
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+    }
+}
                     }
-
-                    // ----------------------------------
-                    // CARD INTERACTION
-                    // ----------------------------------
 
                     MouseArea {
                         anchors.fill: parent
-
                         cursorShape: Qt.PointingHandCursor
 
                         onClicked: {
@@ -978,8 +1067,19 @@ PanelWindow {
                     }
                 }
             }
-        }
 
+            // ---- footer ----
+            
+
+            Text {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+
+                text: "Enter to apply"
+                color: "#777777"
+                font.pixelSize: 9
+            }
+        }
         // ======================================
         // APPLICATION SEARCH
         // ======================================

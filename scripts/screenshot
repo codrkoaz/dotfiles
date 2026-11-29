@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+
+set -e
+
+mkdir -p "$HOME/Pictures/Screenshots"
+
+filename="$HOME/Pictures/Screenshots/screenshot-$(date +%Y%m%d-%H%M%S).png"
+
+grim -g "$(slurp)" - | satty \
+    --filename - \
+    --output-filename "$filename"
+
+if [[ -f "$filename" ]]; then
+    wl-copy < "$filename"
+fi

@@ -1,3 +1,4 @@
+
 import QtQuick
 import QtQuick.Controls
 import Quickshell
@@ -51,11 +52,25 @@ PanelWindow {
             searchField.text = ""
         }
 
-        function openWallpapers(): void { pill.openPicker("wallpapers") }
-        function openThemes(): void { pill.openPicker("themes") }
-        function toggleWallpapers(): void { pill.togglePicker("wallpapers") }
-        function toggleThemes(): void { pill.togglePicker("themes") }
-        function closePicker(): void { pill.closePicker() }
+        function openWallpapers(): void {
+            pill.openPicker("wallpapers")
+        }
+
+        function openThemes(): void {
+            pill.openPicker("themes")
+        }
+
+        function toggleWallpapers(): void {
+            pill.togglePicker("wallpapers")
+        }
+
+        function toggleThemes(): void {
+            pill.togglePicker("themes")
+        }
+
+        function closePicker(): void {
+            pill.closePicker()
+        }
     }
 
     // ==========================================
@@ -159,21 +174,194 @@ PanelWindow {
     Rectangle {
         id: pill
 
+        // --------------------------------------
+        // ISLAND STATE
+        // --------------------------------------
+
         property bool launcherOpen: false
 
-        // "" (closed), "wallpapers" or "themes"
         property string pickerMode: ""
         property bool pickerOpen: pickerMode !== ""
 
         property bool expanded: hover.hovered || launcherOpen || pickerOpen
 
         property var wallpaperFiles: []
-
-        // wallpaper path -> list of palette colors (filled by the gallery)
         property var palettes: ({})
 
         property string currentWallpaper:
             "/home/koaz/Pictures/Wallpapers/bluejapan.jpg"
+
+        // --------------------------------------
+        // SYSTEM STATUS STATE
+        // --------------------------------------
+
+        property bool wifiConnected: false
+        property string wifiName: "Disconnected"
+
+        property bool bluetoothPowered: false
+
+        property int batteryPercent: 0
+        property string batteryState: "Unknown"
+
+        // ======================================
+        // WIFI STATUS READER
+        // ======================================
+
+        Process {
+            id: wifiReader
+
+            command: [
+                "nmcli",
+                "-t",
+                "-f",
+                "ACTIVE,SSID",
+                "device",
+                "wifi"
+            ]
+
+            stdout: StdioCollector {
+                id: wifiOutput
+            }
+
+            onExited: {
+                const active = wifiOutput.text
+                    .trim()
+                    .split("\n")
+                    .find(line => line.startsWith("yes:"))
+
+                pill.wifiConnected = !!active
+
+                pill.wifiName = active
+                    ? active.substring(4) || "Connected"
+                    : "Disconnected"
+            }
+        }
+
+        // ======================================
+        // BLUETOOTH STATUS READER
+        // ======================================
+
+        Process {
+            id: bluetoothReader
+
+            command: ["bluetoothctl", "show"]
+
+            stdout: StdioCollector {
+                id: bluetoothOutput
+            }
+
+            onExited: {
+                pill.bluetoothPowered =
+                    /Powered:\s*yes/i.test(bluetoothOutput.text)
+            }
+        }
+
+        // ======================================
+        // BATTERY PERCENTAGE READER
+        // ======================================
+
+        Process {
+            id: batteryReader
+
+            command: [
+                "cat",
+                "/sys/class/power_supply/BAT1/capacity"
+            ]
+
+            stdout: StdioCollector {
+                id: batteryOutput
+            }
+
+            onExited: {
+                const value = parseInt(batteryOutput.text.trim())
+
+                if (!isNaN(value)) {
+                    pill.batteryPercent = value
+                }
+            }
+        }
+
+        // ======================================
+        // BATTERY STATUS READER
+        // ======================================
+
+        Process {
+            id: batteryStateReader
+
+            command: [
+                "cat",
+                "/sys/class/power_supply/BAT1/status"
+            ]
+
+            stdout: StdioCollector {
+                id: batteryStateOutput
+            }
+
+            onExited: {
+                pill.batteryState = batteryStateOutput.text.trim()
+            }
+        }
+
+        // ======================================
+        // WIFI TOGGLE
+        // ======================================
+
+        Process {
+            id: wifiToggle
+            running: false
+
+            onExited: {
+                wifiReader.running = true
+            }
+        }
+
+        // ======================================
+        // BLUETOOTH TOGGLE
+        // ======================================
+
+        Process {
+            id: bluetoothToggle
+            running: false
+
+            onExited: {
+                bluetoothReader.running = true
+            }
+        }
+
+        // ======================================
+        // SYSTEM STATUS REFRESH
+        // ======================================
+
+        Timer {
+            interval: 5000
+            running: true
+            repeat: true
+
+            onTriggered: {
+                if (!wifiReader.running)
+                    wifiReader.running = true
+
+                if (!bluetoothReader.running)
+                    bluetoothReader.running = true
+
+                if (!batteryReader.running)
+                    batteryReader.running = true
+
+                if (!batteryStateReader.running)
+                    batteryStateReader.running = true
+            }
+        }
+
+        Component.onCompleted: {
+            wifiReader.running = true
+            bluetoothReader.running = true
+            batteryReader.running = true
+            batteryStateReader.running = true
+        }
+
+        // ======================================
+        // WALLPAPER FUNCTIONS
+        // ======================================
 
         function selectWallpaper(path) {
             wallpaperSetter.command = [
@@ -225,11 +413,16 @@ PanelWindow {
             return names[filename] || filename
         }
 
+        // ======================================
+        // ISLAND GEOMETRY
+        // ======================================
+
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
 
-        width: expanded ? 520 : 90
-        height: launcherOpen ? 350
+        width: launcherOpen ? 380 : expanded ? 520 : 90
+
+        height: launcherOpen ? 300
             : pickerOpen ? 190
             : hover.hovered ? 280
             : 30
@@ -238,9 +431,9 @@ PanelWindow {
         color: "#111111"
         clip: true
 
-        // ==========================================
+        // ======================================
         // ISLAND ANIMATIONS
-        // ==========================================
+        // ======================================
 
         Behavior on width {
             NumberAnimation {
@@ -263,17 +456,17 @@ PanelWindow {
             }
         }
 
-        // ==========================================
+        // ======================================
         // HOVER DETECTION
-        // ==========================================
+        // ======================================
 
         HoverHandler {
             id: hover
         }
 
-        // ==========================================
+        // ======================================
         // COLLAPSED CLOCK
-        // ==========================================
+        // ======================================
 
         Text {
             anchors.centerIn: parent
@@ -292,9 +485,9 @@ PanelWindow {
             }
         }
 
-        // ==========================================
+        // ======================================
         // DASHBOARD
-        // ==========================================
+        // ======================================
 
         Column {
             id: dashboard
@@ -312,51 +505,140 @@ PanelWindow {
                 }
             }
 
-            // ==========================================
-            // WALLPAPER PREVIEW AND WEEKLY CALENDAR
-            // ==========================================
+            // ==================================
+            // DASHBOARD TOP ROW
+            // ==================================
 
             Row {
                 width: parent.width
-                height: 122
-                spacing: 14
+                height: 120
+                spacing: 16
 
-                // ==========================================
-                // CURRENT WALLPAPER PREVIEW
-                // ==========================================
+                // ==================================
+                // SYSTEM STATUS WIDGETS
+                // ==================================
 
-                Rectangle {
-                    id: wallpaperPreview
+                Row {
+                    id: systemStatus
 
                     width: 210
-                    height: 122
+                    height: 40
+                    spacing: 24
 
-                    radius: 18
-                    color: "#222222"
-                    clip: true
+                    // ----------------------------------
+                    // WIFI WIDGET
+                    // ----------------------------------
 
-                    Image {
-                        anchors.fill: parent
+                    Item {
+                        width: 24
+                        height: 40
 
-                        source: "file://" + pill.currentWallpaper
+                        Text {
+                            anchors.centerIn: parent
 
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        cache: false
+                            text: pill.wifiConnected ? "󰤨" : "󰤭"
+
+                            color: pill.wifiConnected
+                                ? "#ffffff"
+                                : "#777777"
+
+                            font.pixelSize: 22
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: {
+                                wifiToggle.command = [
+                                    "nmcli",
+                                    "radio",
+                                    "wifi",
+                                    pill.wifiConnected ? "off" : "on"
+                                ]
+
+                                wifiToggle.running = true
+                            }
+                        }
                     }
 
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 18
-                        color: "transparent"
-                        border.color: "#ffffff22"
-                        border.width: 1
+                    // ----------------------------------
+                    // BLUETOOTH WIDGET
+                    // ----------------------------------
+
+                    Item {
+                        width: 24
+                        height: 40
+
+                        Text {
+                            anchors.centerIn: parent
+
+                            text: "󰂯"
+
+                            color: pill.bluetoothPowered
+                                ? "#ffffff"
+                                : "#777777"
+
+                            font.pixelSize: 22
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: {
+                                bluetoothToggle.command = [
+                                    "bluetoothctl",
+                                    "power",
+                                    pill.bluetoothPowered ? "off" : "on"
+                                ]
+
+                                bluetoothToggle.running = true
+                            }
+                        }
+                    }
+
+                    // ----------------------------------
+                    // BATTERY WIDGET
+                    // ----------------------------------
+
+                    Row {
+                        height: 40
+                        spacing: 5
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            text: pill.batteryState === "Charging"
+                                ? "󰂄"
+                                : pill.batteryPercent > 80 ? "󰁹"
+                                : pill.batteryPercent > 60 ? "󰂀"
+                                : pill.batteryPercent > 40 ? "󰁾"
+                                : pill.batteryPercent > 20 ? "󰁼"
+                                : "󰁺"
+
+                            color: pill.batteryPercent <= 20
+                                ? "#ff7777"
+                                : "#ffffff"
+
+                            font.pixelSize: 22
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            text: pill.batteryPercent + "%"
+
+                            color: "#ffffff"
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
                     }
                 }
 
-                // ==========================================
+                // ==================================
                 // WEEKLY CALENDAR
-                // ==========================================
+                // ==================================
 
                 Item {
                     id: calendarArea
@@ -379,8 +661,7 @@ PanelWindow {
 
                                 property var dayDate: {
                                     const now = clock.date
-                                    const mondayOffset =
-                                        (now.getDay() + 6) % 7
+                                    const mondayOffset = (now.getDay() + 6) % 7
 
                                     return new Date(
                                         now.getFullYear(),
@@ -418,7 +699,8 @@ PanelWindow {
                                         anchors.horizontalCenter: parent.horizontalCenter
 
                                         text: Qt.formatDateTime(
-                                            dayDate, "ddd"
+                                            dayDate,
+                                            "ddd"
                                         ).toUpperCase()
 
                                         color: isToday ? "white" : "#aaaaaa"
@@ -454,176 +736,11 @@ PanelWindow {
                     }
                 }
             }
-
-            // ==========================================
-            // WALLPAPER GALLERY TITLE
-            // ==========================================
-
-            Text {
-                text: "WALLPAPERS"
-                color: "#888888"
-                font.pixelSize: 9
-                font.bold: true
-                font.letterSpacing: 1.5
-            }
-
-            // ==========================================
-            // WALLPAPER GALLERY
-            // ==========================================
-
-            ListView {
-                id: wallpaperGallery
-
-                width: parent.width
-                height: 88
-
-                orientation: ListView.Horizontal
-                spacing: 5
-                clip: true
-
-                model: pill.wallpaperFiles
-
-                // ==========================================
-                // WALLPAPER CARD
-                // ==========================================
-
-                delegate: Item {
-                    id: wallpaperDelegate
-
-                    required property string modelData
-
-                    property var paletteColors: []
-
-                    width: 64
-                    height: 88
-
-                    // ==========================================
-                    // WALLPAPER COLOR EXTRACTION
-                    // ==========================================
-
-                    Process {
-                        id: paletteProcess
-
-                        command: [
-                            "/home/koaz/.local/bin/island-wallpaper-colors",
-                            wallpaperDelegate.modelData
-                        ]
-
-                        running: true
-
-                        stdout: StdioCollector {
-                            id: paletteOutput
-                        }
-
-                        onExited: {
-                            const output = paletteOutput.text.trim()
-
-                            if (output.length > 0) {
-                                wallpaperDelegate.paletteColors =
-                                    output.split("\n").filter(
-                                        color => /^#[0-9a-fA-F]{6}$/.test(color)
-                                    )
-
-                                // share the palette with the theme picker
-                                const p = Object.assign({}, pill.palettes)
-                                p[wallpaperDelegate.modelData] =
-                                    wallpaperDelegate.paletteColors
-                                pill.palettes = p
-                            }
-                        }
-                    }
-
-                    // ==========================================
-                    // ROUNDED WALLPAPER THUMBNAIL
-                    // ==========================================
-
-                    Rectangle {
-                        id: thumbnail
-
-                        width: 64
-                        height: 58
-
-                        radius: 14
-                        clip: true
-
-                        color: "transparent"
-                        border.width: 0
-
-                        Image {
-                            anchors.fill: parent
-
-                            source: "file://" + modelData
-
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            cache: true
-                            smooth: true
-                            sourceSize.width: 160
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-
-                            onClicked: {
-                                pill.selectWallpaper(modelData)
-                            }
-                        }
-                    }
-
-                    // ==========================================
-                    // WALLPAPER COLOR PALETTE SWATCHES
-                    // ==========================================
-
-                    Row {
-                        anchors.top: thumbnail.bottom
-                        anchors.topMargin: 5
-
-                        width: 64
-                        height: 8
-                        spacing: 2
-
-                        Repeater {
-                            model: wallpaperDelegate.paletteColors
-
-                            delegate: Rectangle {
-                                required property string modelData
-
-                                width: 10
-                                height: 8
-
-                                radius: 3
-                                color: modelData
-                            }
-                        }
-                    }
-
-                    // ==========================================
-                    // WALLPAPER NAME
-                    // ==========================================
-
-                    Text {
-                        anchors.top: thumbnail.bottom
-                        anchors.topMargin: 17
-
-                        width: 64
-
-                        text: pill.displayName(modelData)
-
-                        color: "#dddddd"
-                        font.pixelSize: 8
-                        font.bold: true
-
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                    }
-                }
-            }
         }
 
-        // ==========================================
-        // PICKER (Alt+W wallpapers / Alt+T themes)
-        // ==========================================
+        // ======================================
+        // PICKER: WALLPAPERS AND THEMES
+        // ======================================
 
         Item {
             id: pickerView
@@ -640,23 +757,26 @@ PanelWindow {
                 }
             }
 
+            // ----------------------------------
+            // PICKER TITLE
+            // ----------------------------------
+
             Text {
                 id: pickerTitle
 
-                text: pill.pickerMode === "themes" ? "THEMES" : "WALLPAPERS"
+                text: pill.pickerMode === "themes"
+                    ? "THEMES"
+                    : "WALLPAPERS"
+
                 color: "#888888"
                 font.pixelSize: 9
                 font.bold: true
                 font.letterSpacing: 1.5
             }
 
-            Text {
-                anchors.right: parent.right
-
-                text: "\u2190 \u2192 browse    Enter apply    Esc close"
-                color: "#666666"
-                font.pixelSize: 9
-            }
+            // ----------------------------------
+            // WALLPAPER / THEME LIST
+            // ----------------------------------
 
             ListView {
                 id: picker
@@ -665,6 +785,7 @@ PanelWindow {
                 anchors.topMargin: 12
                 anchors.left: parent.left
                 anchors.right: parent.right
+
                 height: 130
 
                 orientation: ListView.Horizontal
@@ -673,7 +794,6 @@ PanelWindow {
 
                 model: pill.wallpaperFiles
 
-                // keep the selected card centered
                 highlightRangeMode: ListView.StrictlyEnforceRange
                 preferredHighlightBegin: (width - 140) / 2
                 preferredHighlightEnd: (width + 140) / 2
@@ -683,7 +803,9 @@ PanelWindow {
 
                 function applyCurrent() {
                     if (count > 0 && currentIndex >= 0) {
-                        pill.selectWallpaper(pill.wallpaperFiles[currentIndex])
+                        pill.selectWallpaper(
+                            pill.wallpaperFiles[currentIndex]
+                        )
                     }
                 }
 
@@ -692,6 +814,10 @@ PanelWindow {
                 Keys.onReturnPressed: applyCurrent()
                 Keys.onEnterPressed: applyCurrent()
                 Keys.onEscapePressed: pill.closePicker()
+
+                // ==================================
+                // PICKER CARD
+                // ==================================
 
                 delegate: Item {
                     id: card
@@ -705,15 +831,54 @@ PanelWindow {
                     width: 140
                     height: 130
 
+                    // ----------------------------------
+                    // COLOR EXTRACTION
+                    // ----------------------------------
+
+                    Process {
+                        id: paletteProcess
+
+                        command: [
+                            "/home/koaz/.local/bin/island-wallpaper-colors",
+                            card.modelData
+                        ]
+
+                        running: pill.pickerMode === "themes"
+
+                        stdout: StdioCollector {
+                            id: paletteOutput
+                        }
+
+                        onExited: {
+                            const output = paletteOutput.text.trim()
+
+                            if (output.length > 0) {
+                                const colors = output.split("\n").filter(
+                                    color => /^#[0-9a-fA-F]{6}$/.test(color)
+                                )
+
+                                const updated = Object.assign({}, pill.palettes)
+                                updated[card.modelData] = colors
+                                pill.palettes = updated
+                            }
+                        }
+                    }
+
+                    // ----------------------------------
+                    // CARD BACKGROUND
+                    // ----------------------------------
+
                     Rectangle {
                         anchors.fill: parent
 
-                        radius: 16
+                        radius: 10
                         color: "#1b1b1b"
                         clip: true
 
                         border.width: card.isCurrent ? 2 : 1
-                        border.color: card.isCurrent ? "#ffffff" : "#2c2c2c"
+                        border.color: card.isCurrent
+                            ? "#ffffff"
+                            : "#2c2c2c"
 
                         opacity: card.isCurrent ? 1 : 0.6
 
@@ -723,7 +888,10 @@ PanelWindow {
                             }
                         }
 
-                        // wallpaper view: the image itself
+                        // ----------------------------------
+                        // WALLPAPER IMAGE
+                        // ----------------------------------
+
                         Image {
                             visible: pill.pickerMode === "wallpapers"
 
@@ -738,7 +906,10 @@ PanelWindow {
                             sourceSize.width: 280
                         }
 
-                        // theme view: the generated palette
+                        // ----------------------------------
+                        // THEME PALETTE
+                        // ----------------------------------
+
                         Row {
                             visible: pill.pickerMode === "themes"
 
@@ -760,11 +931,15 @@ PanelWindow {
                             }
                         }
 
-                        // name strip
+                        // ----------------------------------
+                        // NAME STRIP
+                        // ----------------------------------
+
                         Rectangle {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
+
                             height: 24
 
                             color: pill.pickerMode === "wallpapers"
@@ -773,6 +948,7 @@ PanelWindow {
 
                             Text {
                                 anchors.centerIn: parent
+
                                 width: parent.width - 12
 
                                 text: pill.displayName(card.modelData)
@@ -786,8 +962,13 @@ PanelWindow {
                         }
                     }
 
+                    // ----------------------------------
+                    // CARD INTERACTION
+                    // ----------------------------------
+
                     MouseArea {
                         anchors.fill: parent
+
                         cursorShape: Qt.PointingHandCursor
 
                         onClicked: {
@@ -799,30 +980,30 @@ PanelWindow {
             }
         }
 
-        // ==========================================
+        // ======================================
         // APPLICATION SEARCH
-        // ==========================================
+        // ======================================
 
         TextField {
             id: searchField
 
             anchors.top: parent.top
-            anchors.topMargin: 88
+            anchors.topMargin: 14
             anchors.horizontalCenter: parent.horizontalCenter
 
-            width: 460
+            width: 340
             height: 38
 
             placeholderText: "Search applications..."
+            placeholderTextColor: "#777777"
+
+            horizontalAlignment: TextInput.AlignHCenter
+
             color: "white"
-            font.pixelSize: 15
+            font.pixelSize: 16
             selectByMouse: true
 
-            background: Rectangle {
-                color: "#202020"
-                radius: 12
-                border.color: "#383838"
-            }
+            background: Item {}
 
             opacity: pill.launcherOpen ? 1 : 0
             visible: opacity > 0
@@ -848,15 +1029,19 @@ PanelWindow {
 
             Keys.onDownPressed: {
                 if (appList.count > 0) {
-                    appList.currentIndex =
-                        Math.min(appList.currentIndex + 1, appList.count - 1)
+                    appList.currentIndex = Math.min(
+                        appList.currentIndex + 1,
+                        appList.count - 1
+                    )
                 }
             }
 
             Keys.onUpPressed: {
                 if (appList.count > 0) {
-                    appList.currentIndex =
-                        Math.max(appList.currentIndex - 1, 0)
+                    appList.currentIndex = Math.max(
+                        appList.currentIndex - 1,
+                        0
+                    )
                 }
             }
 
@@ -867,9 +1052,9 @@ PanelWindow {
             }
         }
 
-        // ==========================================
+        // ======================================
         // APPLICATION LIST
-        // ==========================================
+        // ======================================
 
         ListView {
             id: appList
@@ -878,8 +1063,8 @@ PanelWindow {
             anchors.topMargin: 10
             anchors.horizontalCenter: parent.horizontalCenter
 
-            width: 460
-            height: 205
+            width: 340
+            height: 230
 
             clip: true
             spacing: 4
@@ -897,9 +1082,9 @@ PanelWindow {
                 }
             }
 
-            // ==========================================
+            // ==================================
             // APPLICATION DELEGATE
-            // ==========================================
+            // ==================================
 
             delegate: Rectangle {
                 required property var modelData
@@ -914,24 +1099,39 @@ PanelWindow {
                     ? "#353535"
                     : "transparent"
 
-                Text {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    text: modelData.name
-                    color: "white"
-                    font.pixelSize: 14
-                }
+                // ----------------------------------
+                // APPLICATION ICON
+                // ----------------------------------
 
                 IconImage {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 14
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
 
                     implicitSize: 24
                     source: Quickshell.iconPath(modelData.icon, true)
                 }
+
+                // ----------------------------------
+                // APPLICATION NAME
+                // ----------------------------------
+
+                Text {
+                    anchors.centerIn: parent
+
+                    width: parent.width - 100
+
+                    text: modelData.name
+                    color: "white"
+                    font.pixelSize: 14
+
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                }
+
+                // ----------------------------------
+                // APPLICATION INTERACTION
+                // ----------------------------------
 
                 MouseArea {
                     anchors.fill: parent

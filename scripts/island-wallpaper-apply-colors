@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+
+wallpaper="$1"
+
+if [[ -z "$wallpaper" || ! -f "$wallpaper" ]]; then
+    exit 1
+fi
+
+mapfile -t colors < <(
+    ~/.local/bin/island-wallpaper-colors "$wallpaper"
+)
+
+if [[ ${#colors[@]} -lt 2 ]]; then
+    exit 1
+fi
+
+active="${colors[0]#\#}"
+inactive="${colors[2]:-${colors[1]}}"
+inactive="${inactive#\#}"
+
+hyprctl eval "hl.config({
+    ['general.col.active_border'] = 'rgba(${active}ff) rgba(${active}ff) 45deg',
+    ['general.col.inactive_border'] = 'rgba(${inactive}ff)'
+})"
+
+echo "Active border: #$active"
+echo "Inactive border: #$inactive"

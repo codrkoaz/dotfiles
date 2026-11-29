@@ -6,11 +6,11 @@ if [[ -z "$wallpaper" || ! -f "$wallpaper" ]]; then
     exit 1
 fi
 
-awww img \
+if awww img \
     --transition-type fade \
     --transition-duration 0.15 \
-    "$wallpaper"
+    "$wallpaper"; then
 
-if [[ $? -eq 0 ]]; then
     printf '%s' "$wallpaper" > /tmp/island-wallpaper
+    ~/.local/bin/island-wallpaper-apply-colors "$wallpaper"
 fi

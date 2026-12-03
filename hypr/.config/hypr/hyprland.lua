@@ -368,6 +368,15 @@ hl.window_rule({
 --     match = { namespace = "^my-overlay$" },
 --     no_anim = true,
 -- })
+hl.layer_rule({
+  name = "quickshell-frosted-glass",
+  match = {
+    namespace = "^quickshell$",
+  },
+  blur = true,
+  ignore_alpha = 0.5,
+})
+
 -- overlayLayerRule:set_enabled(false)
 
 -- Hyprland-run windowrule
@@ -382,5 +391,5 @@ hl.window_rule({
 -- Island hotkeys
 hl.bind("ALT + W", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleWallpapers"))
 hl.bind("ALT + T", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleThemes"))
-hl.bind("SUPER + W", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleWallpapers"))
-hl.bind("SUPER + T", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleThemes"))
+-- hl.bind("SUPER + W", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleWallpapers"))
+-- hl.bind("SUPER + T", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleThemes"))q

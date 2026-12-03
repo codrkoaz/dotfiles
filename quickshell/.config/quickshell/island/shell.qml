@@ -77,11 +77,37 @@ PanelWindow {
     // HYPRLAND FOCUS
     // ==========================================
 
+
+
+    // ==========================================
+    // OUTSIDE CLICK DISMISSAL
+    // ==========================================
+
+    Timer {
+        id: grabDelay
+
+        interval: 60
+        repeat: false
+        running: pill.launcherOpen || pill.pickerOpen
+    }
+
     HyprlandFocusGrab {
         id: focusGrab
+
         windows: [panelWindow]
-        active: pill.launcherOpen || pill.pickerOpen
+
+        active: (pill.launcherOpen || pill.pickerOpen)
+                && !grabDelay.running
+
+        onCleared: {
+            pill.closePicker()
+            pill.launcherOpen = false
+            searchField.text = ""
+            themeSearchField.text = ""
+        }
     }
+
+
 
     // ==========================================
     // SYSTEM CLOCK
@@ -222,13 +248,14 @@ PanelWindow {
         property var wallpaperFiles: []
         property var palettes: ({})
         // ACTIVE THEME BACKGROUND
-readonly property string activeThemeColor: {
+
+readonly property color activeThemeColor: {
     const colors = palettes[currentWallpaper] || []
 
     if (colors.length === 0)
-        return "#111111"
+        return Qt.rgba(17 / 255, 17 / 255, 17 / 255, 0.78)
 
-    let darkestColor = colors[0]
+    let darkestColor = "#111111"
     let lowestBrightness = Infinity
 
     for (let i = 0; i < colors.length; i++) {
@@ -245,11 +272,16 @@ readonly property string activeThemeColor: {
 
         if (brightness < lowestBrightness) {
             lowestBrightness = brightness
-            darkestColor = colors[i]
+            darkestColor = hex
         }
     }
 
-    return darkestColor
+    return Qt.rgba(
+        parseInt(darkestColor.substring(0, 2), 16) / 255,
+        parseInt(darkestColor.substring(2, 4), 16) / 255,
+        parseInt(darkestColor.substring(4, 6), 16) / 255,
+        .59
+    )
 }
         property int paletteIndex: 0
 
@@ -452,19 +484,28 @@ readonly property string activeThemeColor: {
             wallpaperSetter.running = true
         }
 
-        function openPicker(mode) {
-            launcherOpen = false
-            searchField.text = ""
-            pickerMode = mode
 
-            const i = wallpaperFiles.indexOf(currentWallpaper)
-            picker.currentIndex = i >= 0 ? i : 0
+function openPicker(mode) {
+    launcherOpen = false
+    searchField.text = ""
+    themeSearchField.text = ""
 
-            Qt.callLater(() => {
-                picker.forceActiveFocus()
-                picker.scrollToCurrent()
-            })
+    pickerMode = mode
+
+    const i = wallpaperFiles.indexOf(currentWallpaper)
+    picker.currentIndex = i >= 0 ? i : 0
+
+    Qt.callLater(() => {
+        if (mode === "themes") {
+            themeSearchField.forceActiveFocus()
+        } else {
+            picker.forceActiveFocus()
         }
+
+        picker.scrollToCurrent()
+    })
+}
+
 
         function closePicker() {
             pickerMode = ""
@@ -496,17 +537,17 @@ themeSearchField.text = ""
         }
 
         // ======================================
-        // ISLAND GEOMETRY
+        // ISLAND GEOMETRY- size of the pill
         // ======================================
 
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
 
         width: launcherOpen ? 380 : pickerOpen ? 540 : expanded ? 520 : 90
-        height: launcherOpen ? 300
-            : pickerOpen ? 150
-            : hover.hovered ? 280
-            : 30
+height: launcherOpen ? 180
+    : pickerOpen ? 140
+    : hover.hovered ? 200
+    : 28
 
         radius: expanded ? 28 : height / 2
         color: pill.activeThemeColor
@@ -518,22 +559,22 @@ themeSearchField.text = ""
 
         Behavior on width {
             NumberAnimation {
-                duration: 250
-                easing.type: Easing.OutCubic
+                duration: 350
+                easing.type: Easing.OutBack
             }
         }
 
         Behavior on height {
             NumberAnimation {
-                duration: 250
-                easing.type: Easing.OutCubic
+                duration: 350
+                easing.type: Easing.OutBack
             }
         }
 
         Behavior on radius {
             NumberAnimation {
-                duration: 250
-                easing.type: Easing.OutCubic
+                duration: 350
+                easing.type: Easing.OutBack
             }
         }
 
@@ -987,21 +1028,21 @@ anchors.topMargin: pill.pickerMode === "themes" ? 8 : 12
 
                         Behavior on width {
                             NumberAnimation {
-                                duration: 150
-                                easing.type: Easing.OutCubic
+                                duration: 250
+                                easing.type: Easing.OutBack
                             }
                         }
 
                         Behavior on height {
                             NumberAnimation {
-                                duration: 150
-                                easing.type: Easing.OutCubic
+                                duration: 250
+                                easing.type: Easing.OutBack
                             }
                         }
 
                         Behavior on opacity {
                             NumberAnimation {
-                                duration: 150
+                                duration: 250
                             }
                         }
 
@@ -1018,7 +1059,7 @@ anchors.topMargin: pill.pickerMode === "themes" ? 8 : 12
                             sourceSize.width: 240
                         }
 
-                        
+
                         // THEME COLOR SWATCHES
 Column {
     visible: pill.pickerMode === "themes"
@@ -1069,7 +1110,7 @@ Column {
             }
 
             // ---- footer ----
-            
+
 
             Text {
                 anchors.right: parent.right

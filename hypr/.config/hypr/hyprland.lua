@@ -391,5 +391,6 @@ hl.window_rule({
 -- Island hotkeys
 hl.bind("ALT + W", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleWallpapers"))
 hl.bind("ALT + T", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleThemes"))
+hl.bind("SUPER + S", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleSettings"))
 -- hl.bind("SUPER + W", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleWallpapers"))
 -- hl.bind("SUPER + T", hl.dsp.exec_cmd("quickshell -c island ipc call island toggleThemes"))q

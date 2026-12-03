@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
+import "settings"
 import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -11,6 +12,7 @@ import Quickshell.Widgets
 // MAIN PANEL WINDOW
 // ==========================================
 
+ShellRoot {
 PanelWindow {
     id: panelWindow
 
@@ -71,6 +73,9 @@ PanelWindow {
         function closePicker(): void {
             pill.closePicker()
         }
+        function toggleSettings(): void {
+    settingsWindow.visible = !settingsWindow.visible
+      }
     }
 
     // ==========================================
@@ -550,7 +555,12 @@ height: launcherOpen ? 180
     : 28
 
         radius: expanded ? 28 : height / 2
-        color: pill.activeThemeColor
+        color: Qt.rgba(
+    pill.activeThemeColor.r,
+    pill.activeThemeColor.g,
+    pill.activeThemeColor.b,
+    settingsWindow.glassOpacity
+)
         clip: true
 
         // ======================================
@@ -860,7 +870,7 @@ height: launcherOpen ? 180
             }
         }
 
-              // ==========================================
+        // ==========================================
         // PICKER (Alt+W wallpapers / Alt+T themes)
         // ==========================================
 
@@ -1295,3 +1305,13 @@ Column {
         }
     }
 }
+SettingsWindow {
+    id: settingsWindow
+    visible: false
+    accentColor: pill.palettes[pill.currentWallpaper]
+        && pill.palettes[pill.currentWallpaper].length > 1
+        ? pill.palettes[pill.currentWallpaper][1]
+        : pill.activeThemeColor
+    }
+
+} // Closes ShellRoot

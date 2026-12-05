@@ -185,7 +185,7 @@ PanelWindow {
     Process {
         id: wallpaperReader
 
-        command: ["cat", "/tmp/island-wallpaper"]
+        command: ["cat", "/home/koaz/Dev/dotfiles/quickshell/.config/quickshell/island/current-wallpaper"]
         running: false
 
         stdout: StdioCollector {

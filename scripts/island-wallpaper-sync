@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
 while true; do
-    wallpaper=$(awww query | sed -n 's/.*image: //p' | head -n 1)
+    wallpaper="$(awww query | sed -n 's/.*image: //p' | head -n 1)"
 
     if [[ -n "$wallpaper" && -f "$wallpaper" ]]; then
-        previous=$(cat /tmp/island-wallpaper 2>/dev/null)
+        previous="$(cat /tmp/island-wallpaper 2>/dev/null)"
 
         if [[ "$wallpaper" != "$previous" ]]; then
             printf '%s' "$wallpaper" > /tmp/island-wallpaper
-            ~/.local/bin/island-wallpaper-apply-colors "$wallpaper"
+            "$SCRIPT_DIR/island-wallpaper-apply-colors" "$wallpaper"
         fi
     fi
 

@@ -1,16 +1,33 @@
 #!/usr/bin/env bash
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+DOTFILES_DIR="$(dirname "$SCRIPT_DIR")"
+STATE_FILE="$DOTFILES_DIR/quickshell/.config/quickshell/island/current-wallpaper"
+
 wallpaper="$1"
 
 if [[ -z "$wallpaper" || ! -f "$wallpaper" ]]; then
+    echo "Invalid wallpaper: $wallpaper" >&2
     exit 1
 fi
+
+wallpaper="$(realpath "$wallpaper")"
+
+case "$wallpaper" in
+    "$DOTFILES_DIR"/wallpapers/*) ;;
+    *)
+        echo "Wallpaper must be inside the dotfiles/wallpapers folder." >&2
+        exit 1
+        ;;
+esac
 
 if awww img \
     --transition-type fade \
     --transition-duration 0.15 \
     "$wallpaper"; then
 
-    printf '%s' "$wallpaper" > /tmp/island-wallpaper
-    ~/.local/bin/island-wallpaper-apply-colors "$wallpaper"
+    mkdir -p "$(dirname "$STATE_FILE")"
+    printf '%s' "${wallpaper#"$DOTFILES_DIR"/}" > "$STATE_FILE"
+
+    "$SCRIPT_DIR/island-wallpaper-apply-colors" "$wallpaper"
 fi

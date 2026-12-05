@@ -18,6 +18,7 @@
 ---- Modules -----
 ------------------
 require("conf/autostart")
+require("conf/keybinds")
 
 
 ------------------

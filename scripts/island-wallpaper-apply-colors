@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
 wallpaper="$1"
 
 if [[ -z "$wallpaper" || ! -f "$wallpaper" ]]; then
@@ -7,7 +9,7 @@ if [[ -z "$wallpaper" || ! -f "$wallpaper" ]]; then
 fi
 
 mapfile -t colors < <(
-    ~/.local/bin/island-wallpaper-colors "$wallpaper"
+    "$SCRIPT_DIR/island-wallpaper-colors" "$wallpaper"
 )
 
 if [[ ${#colors[@]} -lt 2 ]]; then

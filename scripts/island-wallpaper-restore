@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+DOTFILES_DIR="$(dirname "$SCRIPT_DIR")"
+STATE_FILE="$DOTFILES_DIR/quickshell/.config/quickshell/island/current-wallpaper"
+
+if [[ ! -f "$STATE_FILE" ]]; then
+    echo "No saved wallpaper found."
+    exit 0
+fi
+
+wallpaper="$(<"$STATE_FILE")"
+
+if [[ "$wallpaper" != /* ]]; then
+    wallpaper="$DOTFILES_DIR/$wallpaper"
+fi
+
+if [[ ! -f "$wallpaper" ]]; then
+    echo "Saved wallpaper not found: $wallpaper" >&2
+    exit 1
+fi
+
+exec "$SCRIPT_DIR/island-wallpaper-set" "$wallpaper"

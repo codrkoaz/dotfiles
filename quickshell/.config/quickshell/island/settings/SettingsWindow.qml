@@ -24,8 +24,8 @@ FloatingWindow {
     property color mutedColor: "#85898a"
 
     // APPEARANCE SETTINGS
-    property real glassOpacity: 0.75
-    property real blurStrength: 0.65
+    property real glassOpacity: 0.55
+    property real blurStrength: 0
 
     property string selectedCategory: "Bar & Island"
     property string searchText: ""

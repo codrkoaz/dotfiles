@@ -1197,6 +1197,13 @@ TextField {
         border.width: 0
 
     }
+Keys.onReturnPressed: {
+    picker.applyCurrent()
+}
+
+Keys.onEnterPressed: {
+    picker.applyCurrent()
+}
 
     onTextChanged: {
         picker.currentIndex = 0
@@ -1242,10 +1249,11 @@ anchors.topMargin: pill.pickerMode === "themes" ? 8 : 12
                 focus: pill.pickerOpen
 
                 function applyCurrent() {
-                    if (count > 0 && currentIndex >= 0) {
-                        pill.selectWallpaper(pill.wallpaperFiles[currentIndex])
-                    }
-                }
+    if (count > 0 && currentIndex >= 0 && currentIndex < count) {
+        pill.selectWallpaper(model[currentIndex])
+        pill.closePicker()
+    }
+}
 
                 // keep the selection centered, but never scroll past the ends
                 function scrollToCurrent() {

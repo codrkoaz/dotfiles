@@ -3,7 +3,7 @@
 -------------------
 
 -- Run applications after the configuration is applied
-hl.on("hyprland.start", function()
+hl.on("hyprland.start", function ()
   -- Start awww wallpaper daemon if it is not running
   hl.exec_cmd("pgrep -x awww-daemon || awww-daemon")
   -- Start Quickshell Island if it is not running

@@ -7,6 +7,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import Quickshell.Widgets
+import "icons"
 
 // ==========================================
 // MAIN PANEL WINDOW
@@ -248,7 +249,7 @@ PanelWindow {
         property string pickerMode: ""
         property bool pickerOpen: pickerMode !== ""
 
-        property bool expanded: hover.hovered || launcherOpen || pickerOpen
+        property bool expanded: hover.hovered || launcherOpen || pickerOpen || osdVisible
 
         property var wallpaperFiles: []
         property var palettes: ({})
@@ -304,6 +305,39 @@ readonly property color activeThemeColor: {
 
         property int batteryPercent: 0
         property string batteryState: "Unknown"
+// ======================================
+// OPTIONAL SYSTEM SLIDER
+// ======================================
+
+property string systemSliderMode: "none"
+// Options: "none", "volume", "brightness"
+
+property real volumeLevel: 50
+property real brightnessLevel: 44
+
+        // ======================================
+        // INTEGRATED VOLUME / BRIGHTNESS OSD
+        // ======================================
+
+        property bool osdVisible: false
+        property string osdMode: ""
+
+        property int volumePercent: 0
+        property bool volumeMuted: false
+        property bool hasVolumeReading: false
+
+        property int brightnessPercent: 0
+        property bool hasBrightnessReading: false
+
+        function showSystemOsd(mode) {
+            if (launcherOpen || pickerOpen)
+                return
+
+            osdMode = mode
+            osdVisible = true
+            osdHideTimer.restart()
+        }
+
 
         // ======================================
         // WIFI STATUS READER
@@ -430,6 +464,157 @@ readonly property color activeThemeColor: {
             }
         }
 
+// ======================================
+// VOLUME LEVEL READER
+// ======================================
+
+Process {
+    id: volumeLevelReader
+
+    command: ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]
+
+    stdout: StdioCollector {
+        onStreamFinished: {
+            const output = text.trim()
+            const match = output.match(/Volume:\s*([\d.]+)/)
+
+            if (!match)
+                return
+
+            const newVolume = Math.max(
+                0,
+                Math.min(100, Math.round(Number(match[1]) * 100))
+            )
+
+            const newMuted = output.includes("[MUTED]")
+
+            pill.volumeLevel = newVolume
+
+            if (pill.hasVolumeReading &&
+                (newVolume !== pill.volumePercent ||
+                 newMuted !== pill.volumeMuted)) {
+                pill.showSystemOsd("volume")
+            }
+
+            pill.volumePercent = newVolume
+            pill.volumeMuted = newMuted
+            pill.hasVolumeReading = true
+        }
+    }
+}
+
+// ======================================
+// BRIGHTNESS LEVEL READER
+// ======================================
+
+Process {
+    id: brightnessLevelReader
+
+    command: ["brightnessctl", "-m"]
+
+    stdout: StdioCollector {
+        onStreamFinished: {
+            const fields = text.trim().split(",")
+
+            if (fields.length < 5)
+                return
+
+            const percent = Number(fields[3].replace("%", ""))
+
+            if (isNaN(percent))
+                return
+
+            const newBrightness = Math.max(
+                0,
+                Math.min(100, Math.round(percent))
+            )
+
+            pill.brightnessLevel = newBrightness
+
+            if (pill.hasBrightnessReading &&
+                newBrightness !== pill.brightnessPercent) {
+                pill.showSystemOsd("brightness")
+            }
+
+            pill.brightnessPercent = newBrightness
+            pill.hasBrightnessReading = true
+        }
+    }
+}
+
+        // ======================================
+        // OSD POLLING AND AUTO HIDE
+        // ======================================
+
+        Timer {
+            interval: 400
+            running: true
+            repeat: true
+
+            onTriggered: {
+                if (!volumeLevelReader.running)
+                    volumeLevelReader.running = true
+            }
+        }
+
+        Timer {
+            interval: 55
+            running: true
+            repeat: true
+
+            onTriggered: {
+                if (!brightnessLevelReader.running)
+                    brightnessLevelReader.running = true
+            }
+        }
+
+        Timer {
+            id: osdHideTimer
+            interval: 1600
+            repeat: false
+
+            onTriggered: {
+                pill.osdVisible = false
+                pill.osdMode = ""
+            }
+        }
+
+
+// ======================================
+// VOLUME SETTER
+// ======================================
+
+Process {
+    id: volumeSetter
+    running: false
+}
+
+// ======================================
+// BRIGHTNESS SETTER
+// ======================================
+
+Process {
+    id: brightnessSetter
+    running: false
+}
+// ======================================
+// SYSTEM SLIDER LEVEL REFRESH
+// ======================================
+
+Timer {
+    interval: 1000
+    running: true
+    repeat: true
+
+    onTriggered: {
+        if (!volumeLevelReader.running)
+            volumeLevelReader.running = true
+
+        if (!brightnessLevelReader.running)
+            brightnessLevelReader.running = true
+    }
+}
+
         // ======================================
         // SYSTEM STATUS REFRESH
         // ======================================
@@ -459,7 +644,10 @@ readonly property color activeThemeColor: {
             bluetoothReader.running = true
             batteryReader.running = true
             batteryStateReader.running = true
+volumeLevelReader.running = true
+brightnessLevelReader.running = true
         }
+
 
         // ======================================
         // WALLPAPER FUNCTIONS
@@ -548,10 +736,12 @@ themeSearchField.text = ""
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
 
-        width: launcherOpen ? 380 : pickerOpen ? 540 : expanded ? 520 : 90
-height: launcherOpen ? 180
+       width: osdVisible ? 320 : launcherOpen ? 380 : pickerOpen ? 540 : expanded ? 520 : 90
+
+height: osdVisible ? 60
+    : launcherOpen ? 140
     : pickerOpen ? 140
-    : hover.hovered ? 200
+    : hover.hovered ? 140
     : 28
 
         radius: expanded ? 28 : height / 2
@@ -603,7 +793,7 @@ height: launcherOpen ? 180
         Text {
             anchors.centerIn: parent
 
-            text: Qt.formatDateTime(clock.date, "hh:mm")
+            text: Qt.formatTime(new Date(), "h:mm AP").replace(/ AM| PM/, "")
             color: "white"
             font.bold: true
             font.pixelSize: 14
@@ -618,6 +808,108 @@ height: launcherOpen ? 180
         }
 
         // ======================================
+        // INTEGRATED VOLUME / BRIGHTNESS DISPLAY
+        // ======================================
+
+        Item {
+            id: integratedOsd
+            anchors.fill: parent
+
+            visible: pill.osdVisible
+            opacity: visible ? 1 : 0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 160
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            Row {
+    anchors.fill: parent
+    anchors.leftMargin: 16
+    anchors.rightMargin: 16
+    spacing: 12
+
+    Item {
+        width: 28
+        height: parent.height
+
+        IslandIcon {
+            anchors.centerIn: parent
+
+            name: pill.osdMode === "volume"
+                ? (pill.volumeMuted ? "volume-x" : "volume-2")
+                : "sun"
+
+            iconSize: 22
+        }
+    }
+
+    Column {
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width - 90
+        spacing: 5
+
+        Text {
+            text: pill.osdMode === "volume"
+                ? (pill.volumeMuted ? "Volume muted" : "Volume")
+                : "Brightness"
+
+            color: "white"
+            font.pixelSize: 11
+            font.weight: Font.Medium
+        }
+
+        Rectangle {
+            width: parent.width
+            height: 4
+            radius: 2
+            color: "#45ffffff"
+
+            Rectangle {
+                width: parent.width * (
+                    pill.osdMode === "volume"
+                        ? pill.volumePercent
+                        : pill.brightnessPercent
+                ) / 100
+
+                height: parent.height
+                radius: 2
+
+                color: pill.osdMode === "volume" && pill.volumeMuted
+                    ? "#ff8585"
+                    : "white"
+
+                Behavior on width {
+                    NumberAnimation {
+                        duration: 120
+                        easing.type: Easing.OutCubic
+                    }
+                }
+            }
+        }
+    }
+
+    Text {
+        width: 38
+        height: parent.height
+
+        verticalAlignment: Text.AlignVCenter
+        horizontalAlignment: Text.AlignRight
+
+        text: pill.osdMode === "volume"
+            ? (pill.volumeMuted ? "OFF" : pill.volumePercent + "%")
+            : pill.brightnessPercent + "%"
+
+        color: "white"
+        font.pixelSize: 11
+        font.weight: Font.Medium
+    }
+}
+        }
+
+        // ======================================
         // DASHBOARD
         // ======================================
 
@@ -628,7 +920,7 @@ height: launcherOpen ? 180
             anchors.margins: 14
             spacing: 12
 
-            visible: hover.hovered && !pill.launcherOpen && !pill.pickerOpen
+            visible: hover.hovered && !pill.launcherOpen && !pill.pickerOpen && !pill.osdVisible
             opacity: visible ? 1 : 0
 
             Behavior on opacity {
@@ -665,17 +957,12 @@ height: launcherOpen ? 180
                         width: 24
                         height: 40
 
-                        Text {
-                            anchors.centerIn: parent
+IslandIcon {
+    anchors.centerIn: parent
 
-                            text: pill.wifiConnected ? "󰤨" : "󰤭"
-
-                            color: pill.wifiConnected
-                                ? "#ffffff"
-                                : "#777777"
-
-                            font.pixelSize: 22
-                        }
+    name: pill.wifiConnected ? "wifi" : "wifi-off"
+    iconSize: 22
+}
 
                         MouseArea {
                             anchors.fill: parent
@@ -702,18 +989,11 @@ height: launcherOpen ? 180
                         width: 24
                         height: 40
 
-                        Text {
-                            anchors.centerIn: parent
-
-                            text: "󰂯"
-
-                            color: pill.bluetoothPowered
-                                ? "#ffffff"
-                                : "#777777"
-
-                            font.pixelSize: 22
-                        }
-
+                       IslandIcon {
+    anchors.centerIn: parent
+    name: "bluetooth"
+    iconSize: 22
+}
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
@@ -728,7 +1008,7 @@ height: launcherOpen ? 180
                                 bluetoothToggle.running = true
                             }
                         }
-                    }
+              }
 
                     // ----------------------------------
                     // BATTERY WIDGET
@@ -738,23 +1018,17 @@ height: launcherOpen ? 180
                         height: 40
                         spacing: 5
 
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
+                       IslandIcon {
+    anchors.verticalCenter: parent.verticalCenter
 
-                            text: pill.batteryState === "Charging"
-                                ? "󰂄"
-                                : pill.batteryPercent > 80 ? "󰁹"
-                                : pill.batteryPercent > 60 ? "󰂀"
-                                : pill.batteryPercent > 40 ? "󰁾"
-                                : pill.batteryPercent > 20 ? "󰁼"
-                                : "󰁺"
+    name: pill.batteryState === "Charging"
+        ? "battery-charging"
+        : pill.batteryPercent <= 20
+            ? "battery-low"
+            : "battery-full"
 
-                            color: pill.batteryPercent <= 20
-                                ? "#ff7777"
-                                : "#ffffff"
-
-                            font.pixelSize: 22
-                        }
+    iconSize: 22
+}
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -868,6 +1142,8 @@ height: launcherOpen ? 180
                     }
                 }
             }
+
+
         }
 
         // ==========================================

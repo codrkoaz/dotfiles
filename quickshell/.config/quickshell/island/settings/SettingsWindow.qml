@@ -6,11 +6,13 @@ import Quickshell
 FloatingWindow {
     id: settingsWindow
 
-    title: "Island Settings"
-    width: 900
-    height: 620
-    minimumSize.width: 760
-    minimumSize.height: 520
+    title: "MiniHud Settings"
+
+    width: 600
+    height: 450
+
+    minimumSize.width: 600
+    minimumSize.height: 450
 
     color: "#17191a"
 

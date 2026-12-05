@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 
 set -Eeuo pipefail
@@ -107,6 +108,80 @@ link_config() {
 }
 
 # ==========================================
+# PACKAGE INSTALLATION
+# ==========================================
+
+install_packages() {
+    echo ""
+    info "Installing system packages..."
+
+    case "$ID" in
+        arch|endeavouros|manjaro)
+            sudo pacman -Syu --needed \
+                git \
+                hyprland \
+                hyprland-guiutils \
+                kitty \
+                ghostty \
+                quickshell \
+                qt6-declarative \
+                qt6-wayland \
+                fastfetch \
+                zsh \
+                zsh-autosuggestions \
+                zsh-completions \
+                zsh-syntax-highlighting \
+                zoxide \
+                awww \
+                imagemagick \
+                grim \
+                slurp \
+                satty \
+                wl-clipboard \
+                xdg-desktop-portal-hyprland
+            ;;
+
+        fedora)
+            sudo dnf install -y \
+                git \
+                kitty \
+                ghostty \
+                fastfetch \
+                zsh \
+                zoxide \
+                grim \
+                slurp \
+                ImageMagick
+
+            warn "Hyprland and Quickshell may need additional repositories or installation steps."
+            ;;
+
+        ubuntu|debian|linuxmint|pop)
+            sudo apt update
+
+            sudo apt install -y \
+                git \
+                kitty \
+                fastfetch \
+                zsh \
+                zoxide \
+                grim \
+                slurp \
+                imagemagick
+
+            warn "Hyprland and Quickshell may need additional repositories or installation steps."
+            ;;
+
+        *)
+            error "Unsupported distribution: $ID"
+            return 1
+            ;;
+    esac
+
+    success "Package installation finished."
+}
+
+# ==========================================
 # DISTRIBUTION INFORMATION
 # ==========================================
 
@@ -124,6 +199,18 @@ case "$ID" in
         warn "Unrecognized distribution: $ID"
         ;;
 esac
+
+# ==========================================
+# OPTIONAL PACKAGE INSTALLATION
+# ==========================================
+
+read -r -p "You want to system packages? [y/N] " answer
+
+if [[ "$answer" =~ ^[Yy]$ ]]; then
+    install_packages
+else
+    info "Aight you dont want this."
+fi
 
 # ==========================================
 # REPOSITORY LINK
@@ -156,6 +243,12 @@ for script in "$DOTFILES_DIR"/scripts/*; do
 
     name="$(basename "$script")"
     target="$LOCAL_BIN/$name"
+    expected_path="$HOME/.local/share/dotfiles/scripts/$name"
+
+    if [[ -f "$target" ]] && grep -Fq "$expected_path" "$target"; then
+        success "Already installed: $name"
+        continue
+    fi
 
     backup "$target"
 
@@ -183,6 +276,9 @@ success "Custom scripts installed."
 
 info "Wallpapers remain in:"
 echo "  $DOTFILES_DIR/wallpapers"
+
+info "Installed scripts are available in:"
+echo "  $LOCAL_BIN"
 
 echo ""
 info "Restart your session if necessary."

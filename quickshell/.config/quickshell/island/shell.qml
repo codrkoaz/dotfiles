@@ -131,7 +131,7 @@ PanelWindow {
     Process {
         id: wallpaperListProcess
 
-        command: ["/home/koaz/.local/bin/island-wallpaper-list"]
+command: [Quickshell.shellDir + "/../../../../scripts/island-wallpaper-list"]
         running: true
 
         stdout: StdioCollector {
@@ -141,26 +141,25 @@ PanelWindow {
         onExited: {
             const output = wallpaperListOutput.text.trim()
 
-            if (output.length > 0) {
-                pill.wallpaperFiles = output.split("\n").filter(
-                    path => path.length > 0
-                )
-            }
+            pill.wallpaperFiles = output.length > 0
+                ? output.split(/\r?\n/).filter(path => path.length > 0)
+                : []
 
             pill.paletteIndex = 0
             pill.palettes = ({})
-            pill.loadNextPalette()
-        }
-    }
 
+            pill.loadNextPalette()
+
+            if (!wallpaperReader.running)
+                wallpaperReader.running = true
+        }}
     // ==========================================
     // WALLPAPER PALETTE LOADER
     // ==========================================
 
     Process {
         id: paletteReader
-
-        command: ["/home/koaz/.local/bin/island-wallpaper-colors", ""]
+command: [Quickshell.shellDir + "/../../../../scripts/island-wallpaper-colors", ""]
         running: false
 
         stdout: StdioCollector {
@@ -191,7 +190,7 @@ PanelWindow {
     Process {
         id: wallpaperReader
 
-        command: ["cat", "/tmp/island-wallpaper"]
+        command: ["cat", Quickshell.shellDir + "/current-wallpaper"]
         running: false
 
         stdout: StdioCollector {
@@ -199,10 +198,18 @@ PanelWindow {
         }
 
         onExited: {
-            const path = wallpaperReaderOutput.text.trim()
+            const savedPath = wallpaperReaderOutput.text.trim()
 
-            if (path.length > 0) {
-                pill.currentWallpaper = path
+            if (savedPath.length > 0) {
+                const filename = savedPath.split("/").pop()
+
+                const matchingWallpaper = pill.wallpaperFiles.find(
+                    path => path === savedPath ||
+                        path.endsWith("/" + filename)
+                )
+
+                if (matchingWallpaper)
+                    pill.currentWallpaper = matchingWallpaper
             }
         }
     }
@@ -230,7 +237,7 @@ PanelWindow {
     Process {
         id: wallpaperSetter
 
-        command: ["/home/koaz/.local/bin/island-wallpaper-set", ""]
+        command: [Quickshell.shellDir + "/../../../../scripts/island-wallpaper-set", ""]
         running: false
     }
 
@@ -291,8 +298,7 @@ readonly property color activeThemeColor: {
 }
         property int paletteIndex: 0
 
-        property string currentWallpaper:
-            "/home/koaz/Pictures/Wallpapers/bluejapan.jpg"
+        property string currentWallpaper: ""
 
         // --------------------------------------
         // SYSTEM STATUS STATE
@@ -661,18 +667,18 @@ brightnessLevelReader.running = true
                 return
 
             paletteReader.command = [
-                "/home/koaz/.local/bin/island-wallpaper-colors",
-                wallpaperFiles[paletteIndex]
-            ]
+    Quickshell.shellDir + "/../../../../scripts/island-wallpaper-colors",
+    wallpaperFiles[paletteIndex]
+]
 
             paletteReader.running = true
         }
 
         function selectWallpaper(path) {
-            wallpaperSetter.command = [
-                "/home/koaz/.local/bin/island-wallpaper-set",
-                path
-            ]
+           wallpaperSetter.command = [
+    Quickshell.shellDir + "/../../../../scripts/island-wallpaper-set",
+    path
+]
 
             wallpaperSetter.running = true
         }
@@ -739,8 +745,8 @@ themeSearchField.text = ""
        width: osdVisible ? 320 : launcherOpen ? 380 : pickerOpen ? 540 : expanded ? 520 : 90
 
 height: osdVisible ? 60
-    : launcherOpen ? 140
-    : pickerOpen ? 140
+    : launcherOpen ? 300
+    : pickerOpen ? 160
     : hover.hovered ? 140
     : 28
 
@@ -759,21 +765,21 @@ height: osdVisible ? 60
 
         Behavior on width {
             NumberAnimation {
-                duration: 350
+                duration: 450
                 easing.type: Easing.OutBack
             }
         }
 
         Behavior on height {
             NumberAnimation {
-                duration: 350
+                duration: 450
                 easing.type: Easing.OutBack
             }
         }
 
         Behavior on radius {
             NumberAnimation {
-                duration: 350
+                duration: 450
                 easing.type: Easing.OutBack
             }
         }
@@ -1170,15 +1176,30 @@ IslandIcon {
                 }
             }
 
-            // ---- header ----
-         // THEME SEARCH
+            // ---- picker header ----
+            Text {
+    id: pickerTitle
+
+    visible: pill.pickerMode !== "Themes"
+
+    anchors.top: parent.top
+    anchors.left: parent.left
+
+    text: ""
+
+    color: "white"
+    font.pixelSize: 12
+    font.weight: Font.DemiBold
+}
+
+            // THEME SEARCH
 TextField {
     id: themeSearchField
 
     visible: pill.pickerMode === "themes"
 
     anchors.top: pickerTitle.bottom
-    anchors.topMargin: 10
+    anchors.topMargin: -16
     anchors.left: parent.left
     anchors.right: parent.right
 
@@ -1197,6 +1218,14 @@ TextField {
         border.width: 0
 
     }
+Keys.onLeftPressed: {
+    picker.decrementCurrentIndex()
+}
+
+Keys.onRightPressed: {
+    picker.incrementCurrentIndex()
+}
+
 Keys.onReturnPressed: {
     picker.applyCurrent()
 }
@@ -1237,7 +1266,7 @@ anchors.topMargin: pill.pickerMode === "themes" ? 8 : 12
                 orientation: ListView.Horizontal
                 spacing: 0
                 clip: true
-                interactive: false
+                interactive: true
 
                 model: pill.pickerMode === "themes"
     ? pill.wallpaperFiles.filter(path =>
@@ -1274,7 +1303,7 @@ anchors.topMargin: pill.pickerMode === "themes" ? 8 : 12
                     target: picker
                     property: "contentX"
                     duration: 180
-                    easing.type: Easing.OutCubic
+                    easing.type: Easing.OutBack
                 }
 
                 Keys.onLeftPressed: decrementCurrentIndex()
@@ -1423,7 +1452,7 @@ Column {
             id: searchField
 
             anchors.top: parent.top
-            anchors.topMargin: 14
+            anchors.topMargin: 10
             anchors.horizontalCenter: parent.horizontalCenter
 
             width: 340
